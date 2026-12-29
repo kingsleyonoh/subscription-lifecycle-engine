@@ -210,6 +210,18 @@ defmodule SLEWeb.InvoiceControllerTest do
       assert resp["data"] == []
     end
 
+    test "returns empty list for invalid subscription_id UUID filter", %{
+      conn: conn,
+      api_key: api_key
+    } do
+      conn =
+        conn
+        |> put_req_header("x-api-key", api_key)
+        |> get("/api/invoices", %{"subscription_id" => "not-a-uuid"})
+
+      assert %{"data" => []} = json_response(conn, 200)
+    end
+
     test "returns 401 without API key", %{conn: conn} do
       conn = get(conn, "/api/invoices")
       assert json_response(conn, 401)

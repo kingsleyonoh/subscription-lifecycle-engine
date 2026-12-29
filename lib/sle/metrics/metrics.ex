@@ -13,6 +13,8 @@ defmodule SLE.Metrics do
   alias SLE.Repo
   alias SLE.Subscriptions.Subscription
 
+  @max_history_days 365
+
   # --- Snapshot Computation ---
 
   @doc """
@@ -36,8 +38,7 @@ defmodule SLE.Metrics do
 
     mrr_cents = MrrCalculator.compute(tenant_id)
     arr_cents = mrr_cents * 12
-    active_count = count_by_status(tenant_id, "active")
-    trialing_count = count_by_status(tenant_id, "trialing")
+    {active_count, trialing_count} = count_active_and_trialing(tenant_id)
     {churned_count, churn_rate} = ChurnCalculator.compute(tenant_id, yesterday, today)
     arpu_cents = ArpuCalculator.compute(mrr_cents, active_count)
     dunning_active = count_active_dunning(tenant_id)
@@ -92,12 +93,14 @@ defmodule SLE.Metrics do
   """
   @spec mrr_history(Ecto.UUID.t(), pos_integer()) :: [MetricsSnapshot.t()]
   def mrr_history(tenant_id, days) do
-    cutoff = Date.add(Date.utc_today(), -days)
+    bounded_days = clamp_days(days)
+    cutoff = Date.add(Date.utc_today(), -bounded_days)
 
     MetricsSnapshot
     |> where([m], m.tenant_id == ^tenant_id)
     |> where([m], m.period_end > ^cutoff)
     |> order_by([m], asc: m.period_end)
+    |> limit(^(bounded_days + 1))
     |> Repo.all()
   end
 
@@ -108,21 +111,34 @@ defmodule SLE.Metrics do
   """
   @spec churn_history(Ecto.UUID.t(), pos_integer()) :: [MetricsSnapshot.t()]
   def churn_history(tenant_id, days) do
-    cutoff = Date.add(Date.utc_today(), -days)
+    bounded_days = clamp_days(days)
+    cutoff = Date.add(Date.utc_today(), -bounded_days)
 
     MetricsSnapshot
     |> where([m], m.tenant_id == ^tenant_id)
     |> where([m], m.period_end > ^cutoff)
     |> order_by([m], asc: m.period_end)
+    |> limit(^(bounded_days + 1))
     |> Repo.all()
   end
 
   # --- Private Helpers ---
 
-  defp count_by_status(tenant_id, status) do
-    Subscription
-    |> where([s], s.tenant_id == ^tenant_id and s.status == ^status)
-    |> Repo.aggregate(:count)
+  defp clamp_days(days) when is_integer(days) and days > @max_history_days, do: @max_history_days
+  defp clamp_days(days) when is_integer(days) and days < 1, do: 1
+  defp clamp_days(days) when is_integer(days), do: days
+  defp clamp_days(_), do: 30
+
+  defp count_active_and_trialing(tenant_id) do
+    counts =
+      Subscription
+      |> where([s], s.tenant_id == ^tenant_id and s.status in ["active", "trialing"])
+      |> group_by([s], s.status)
+      |> select([s], {s.status, count(s.id)})
+      |> Repo.all()
+      |> Map.new()
+
+    {Map.get(counts, "active", 0), Map.get(counts, "trialing", 0)}
   end
 
   defp count_active_dunning(tenant_id) do

@@ -157,6 +157,17 @@ defmodule SLE.BillingTest do
       plans = Billing.list_plans(tenant.id, limit: 3)
       assert length(plans) == 3
     end
+
+    test "clamps excessive limit and negative offset" do
+      tenant = insert(:tenant)
+
+      for i <- 1..105 do
+        insert(:plan, tenant_id: tenant.id, stripe_price_id: "price_clamp_#{i}")
+      end
+
+      assert length(Billing.list_plans(tenant.id, limit: 500, offset: -10)) == 100
+      assert length(Billing.list_plans(tenant.id, limit: 0)) == 25
+    end
   end
 
   describe "get_plan/2" do

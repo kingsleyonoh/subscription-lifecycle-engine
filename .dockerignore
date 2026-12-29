@@ -1,8 +1,11 @@
 _build/
 deps/
 .git/
-.env
-.env.*
+.env*
+**/credentials.json
+**/*.key
+**/*.pem
+onboard_*.sh
 .agent/
 .claude/
 .yolo/

@@ -209,5 +209,75 @@ defmodule SLE.Jobs.ReconSyncJobTest do
       # No invoices at all
       assert :ok = ReconSyncJob.perform(%Oban.Job{args: %{}})
     end
+
+    test "preloads customer and subscription without N+1 queries" do
+      Application.put_env(:sle, :recon_engine_enabled, true)
+      Application.put_env(:sle, :recon_engine_client, SLE.Ecosystem.ReconEngineMock)
+
+      on_exit(fn ->
+        Application.put_env(:sle, :recon_engine_enabled, false)
+      end)
+
+      tenant = insert(:tenant)
+
+      for i <- 1..5 do
+        customer = insert(:customer, tenant_id: tenant.id, email: "n1_#{i}@example.com")
+
+        sub =
+          insert(:subscription,
+            tenant_id: tenant.id,
+            customer_id: customer.id,
+            stripe_subscription_id: "sub_n1_#{i}"
+          )
+
+        insert(:invoice,
+          tenant_id: tenant.id,
+          subscription_id: sub.id,
+          customer_id: customer.id,
+          stripe_invoice_id: "in_n1_#{i}",
+          status: "paid",
+          amount_paid_cents: 1000 * i,
+          paid_at: ~U[2026-04-14 10:00:00Z],
+          synced_to_recon: false
+        )
+      end
+
+      expect(SLE.Ecosystem.ReconEngineMock, :sync_transactions, fn txns ->
+        assert length(txns) == 5
+        assert Enum.all?(txns, &(&1.metadata.customer_email != nil))
+        assert Enum.all?(txns, &(&1.metadata.subscription_id != nil))
+        {:ok, %{synced: 5}}
+      end)
+
+      test_pid = self()
+      handler_id = "recon-n1-check-#{System.unique_integer([:positive])}"
+
+      :telemetry.attach(
+        handler_id,
+        [:sle, :repo, :query],
+        fn _event, _measurements, _metadata, _config ->
+          send(test_pid, :repo_query)
+        end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      assert :ok = ReconSyncJob.perform(%Oban.Job{args: %{}})
+
+      query_count =
+        Stream.repeatedly(fn ->
+          receive do
+            :repo_query -> 1
+          after
+            0 -> nil
+          end
+        end)
+        |> Enum.take_while(& &1)
+        |> length()
+
+      # 1 invoice fetch + 1 customer preload + 1 subscription preload + 1 bulk update = 4
+      assert query_count <= 5, "Expected <= 5 queries (no N+1), got #{query_count}"
+    end
   end
 end

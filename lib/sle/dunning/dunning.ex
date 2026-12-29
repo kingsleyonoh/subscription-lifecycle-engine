@@ -86,8 +86,8 @@ defmodule SLE.Dunning do
       nil ->
         {:error, :not_found}
 
-      %{status: status} when status in ["pending", "retrying"] ->
-        update_status(dunning_id, "exhausted")
+      %{status: status} = dunning when status in ["pending", "retrying"] ->
+        update_status(dunning, "exhausted")
 
       _dunning ->
         {:error, :invalid_transition}
@@ -105,8 +105,8 @@ defmodule SLE.Dunning do
       nil ->
         {:error, :not_found}
 
-      %{status: "exhausted"} ->
-        update_status(dunning_id, "canceled")
+      %{status: "exhausted"} = dunning ->
+        update_status(dunning, "canceled")
 
       _dunning ->
         {:error, :invalid_transition}
@@ -175,9 +175,8 @@ defmodule SLE.Dunning do
     |> Repo.update()
   end
 
-  defp update_status(dunning_id, new_status) do
-    DunningAttempt
-    |> Repo.get!(dunning_id)
+  defp update_status(%DunningAttempt{} = dunning, new_status) do
+    dunning
     |> DunningAttempt.changeset(%{status: new_status})
     |> Repo.update()
   end
@@ -221,8 +220,14 @@ defmodule SLE.Dunning do
 
   defp maybe_filter_subscription(query, opts) do
     case Keyword.get(opts, :subscription_id) do
-      nil -> query
-      sub_id -> where(query, [d], d.subscription_id == ^sub_id)
+      nil ->
+        query
+
+      sub_id ->
+        case Ecto.UUID.cast(sub_id) do
+          {:ok, uuid} -> where(query, [d], d.subscription_id == ^uuid)
+          :error -> where(query, [d], false)
+        end
     end
   end
 end

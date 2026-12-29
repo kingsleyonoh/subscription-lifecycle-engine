@@ -2,10 +2,10 @@ defmodule SLE.Jobs.ReconSyncJob do
   @moduledoc """
   Oban cron worker that syncs paid invoices to the Recon Engine.
 
-  Runs every 6 hours on the `:ecosystem` queue. Finds all paid
-  invoices with `synced_to_recon = false`, transforms them into
-  the Recon transaction format, and sends them as a batch via
-  `SLE.Ecosystem.sync_transactions/1`.
+  Runs every 6 hours on the `:ecosystem` queue. Finds paid invoices
+  with `synced_to_recon = false` (bounded batch), transforms them into
+  the Recon transaction format using preloaded associations, and sends
+  them as a batch via `SLE.Ecosystem.sync_transactions/1`.
 
   On success: marks invoices `synced_to_recon = true`.
   On failure: leaves `synced_to_recon = false` (retry next cycle).
@@ -20,9 +20,10 @@ defmodule SLE.Jobs.ReconSyncJob do
   import Ecto.Query
 
   alias SLE.Billing.Invoice
-  alias SLE.Customers.Customer
   alias SLE.Ecosystem
   alias SLE.Repo
+
+  @batch_limit 200
 
   @impl Oban.Worker
   @spec perform(Oban.Job.t()) :: :ok
@@ -40,7 +41,9 @@ defmodule SLE.Jobs.ReconSyncJob do
   defp fetch_unsynced_invoices do
     Invoice
     |> where([i], i.status == "paid" and i.synced_to_recon == false)
-    |> preload([], [])
+    |> order_by([i], asc: i.inserted_at, asc: i.id)
+    |> limit(@batch_limit)
+    |> preload([:customer, :subscription])
     |> Repo.all()
   end
 
@@ -64,8 +67,8 @@ defmodule SLE.Jobs.ReconSyncJob do
   end
 
   defp build_transaction(invoice) do
-    customer_email = resolve_customer_email(invoice.customer_id)
-    subscription_id = resolve_subscription_stripe_id(invoice.subscription_id)
+    customer_email = if(invoice.customer, do: invoice.customer.email)
+    subscription_id = if(invoice.subscription, do: invoice.subscription.stripe_subscription_id)
 
     %{
       reference: invoice.stripe_invoice_id,
@@ -80,24 +83,6 @@ defmodule SLE.Jobs.ReconSyncJob do
         customer_email: customer_email
       }
     }
-  end
-
-  defp resolve_customer_email(nil), do: nil
-
-  defp resolve_customer_email(customer_id) do
-    Customer
-    |> where([c], c.id == ^customer_id)
-    |> select([c], c.email)
-    |> Repo.one()
-  end
-
-  defp resolve_subscription_stripe_id(nil), do: nil
-
-  defp resolve_subscription_stripe_id(subscription_id) do
-    SLE.Subscriptions.Subscription
-    |> where([s], s.id == ^subscription_id)
-    |> select([s], s.stripe_subscription_id)
-    |> Repo.one()
   end
 
   defp mark_synced(invoices) do

@@ -176,8 +176,7 @@ defmodule SLEWeb.Plugs.RateLimitTest do
       |> Map.put(:request_path, "/api/test")
       |> RateLimit.call(opts)
 
-      # Reset
-      RateLimit.reset_all()
+      assert :ok = RateLimit.reset_all()
 
       # Should be allowed again
       result =
@@ -187,6 +186,28 @@ defmodule SLEWeb.Plugs.RateLimitTest do
         |> RateLimit.call(opts)
 
       refute result.halted
+    end
+  end
+
+  describe "stale entry pruning" do
+    test "prunes expired keys when ETS table reaches threshold", %{conn: conn} do
+      opts = RateLimit.init(limit: 5, window_ms: 50)
+
+      for i <- 1..1_000 do
+        conn
+        |> Map.put(:request_path, "/api/prune/#{i}")
+        |> RateLimit.call(opts)
+      end
+
+      assert :ets.info(:sle_rate_limit, :size) == 1_000
+
+      Process.sleep(60)
+
+      conn
+      |> Map.put(:request_path, "/api/prune/trigger")
+      |> RateLimit.call(opts)
+
+      assert :ets.info(:sle_rate_limit, :size) == 1
     end
   end
 end

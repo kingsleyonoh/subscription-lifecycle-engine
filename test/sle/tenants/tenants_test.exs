@@ -81,6 +81,10 @@ defmodule SLE.TenantsTest do
       assert {:error, :unauthorized} = Tenants.authenticate("")
     end
 
+    test "returns error for non-binary API key" do
+      assert {:error, :unauthorized} = Tenants.authenticate(12345)
+    end
+
     test "caches tenant on first lookup and uses cache on second" do
       {:ok, tenant, api_key} = Tenants.register(%{name: "Cache Test"})
       SLE.Cache.clear()

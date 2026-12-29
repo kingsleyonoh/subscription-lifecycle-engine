@@ -26,6 +26,7 @@ defmodule SLEWeb.Plugs.RateLimit do
   @table :sle_rate_limit
   @default_limit 100
   @default_window_ms 60_000
+  @prune_threshold 1_000
 
   @impl true
   @spec init(keyword()) :: keyword()
@@ -94,8 +95,28 @@ defmodule SLEWeb.Plugs.RateLimit do
         end
 
       [] ->
+        maybe_prune_expired(now, window_ms)
         :ets.insert(@table, {key, [now]})
         :ok
+    end
+  end
+
+  defp maybe_prune_expired(now, window_ms) do
+    if :ets.info(@table, :size) >= @prune_threshold do
+      cutoff = now - window_ms
+
+      :ets.foldl(
+        fn {k, timestamps}, acc ->
+          case Enum.filter(timestamps, &(&1 > cutoff)) do
+            [] -> :ets.delete(@table, k)
+            valid -> :ets.insert(@table, {k, valid})
+          end
+
+          acc
+        end,
+        :ok,
+        @table
+      )
     end
   end
 

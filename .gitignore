@@ -12,11 +12,12 @@ erl_crash.dump
 /cover/
 /doc/
 
-# === Environment ===
-.env
-.env.local
-.env.production
-.env.*.local
+# === Environment & Secrets ===
+.env*
+!.env.example
+**/credentials.json
+**/*.key
+**/*.pem
 
 # === Database ===
 *.db

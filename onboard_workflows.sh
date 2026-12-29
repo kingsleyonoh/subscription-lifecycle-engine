@@ -1,8 +1,8 @@
 #!/bin/bash
-ENGINE="https://workflows.kingsleyonoh.com"
-API_KEY="wae_live_37908c9cbbc1725c2be622e4db744784"
-HUB_URL="https://notify.kingsleyonoh.com"
-HUB_API_KEY="d2cd62fd0530c9d95b25e1e8845dd3003e825bcd702a085f"
+ENGINE="${WORKFLOW_ENGINE_URL:-https://workflows.kingsleyonoh.com}"
+API_KEY="${WORKFLOW_ENGINE_API_KEY:?WORKFLOW_ENGINE_API_KEY is required}"
+HUB_URL="${NOTIFICATION_HUB_URL:-https://notify.kingsleyonoh.com}"
+HUB_API_KEY="${NOTIFICATION_HUB_API_KEY:?NOTIFICATION_HUB_API_KEY is required}"
 
 echo "=== Verify tenant ==="
 curl -s "$ENGINE/api/tenants/me" -H "X-API-Key: $API_KEY" | grep -o '"name":"[^"]*"'
@@ -149,6 +149,6 @@ echo ""
 echo "Env vars to set:"
 echo "  WORKFLOW_ENGINE_ENABLED=true"
 echo "  WORKFLOW_ENGINE_URL=$ENGINE"
-echo "  WORKFLOW_ENGINE_API_KEY=$API_KEY"
+echo "  WORKFLOW_ENGINE_API_KEY=<your-workflow-engine-api-key>"
 echo "  WORKFLOW_PAYMENT_ROUTING_ID=$W1_ID"
 echo "  WORKFLOW_METRICS_REPORT_ID=$W2_ID"

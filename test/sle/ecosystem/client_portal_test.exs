@@ -122,5 +122,45 @@ defmodule SLE.Ecosystem.ClientPortalTest do
 
       assert :ok = ClientPortal.push_metrics(%{mrr_cents: 50_000, churn_rate: 0.05})
     end
+
+    test "does not follow redirects (prevents SSRF and header leakage)" do
+      bypass = Bypass.open()
+      redirect_target = Bypass.open()
+
+      Application.put_env(:sle, :client_portal_url, "http://localhost:#{bypass.port}")
+      Application.put_env(:sle, :client_portal_api_key, "secret_key")
+
+      on_exit(fn ->
+        Application.delete_env(:sle, :client_portal_url)
+        Application.delete_env(:sle, :client_portal_api_key)
+      end)
+
+      Bypass.expect_once(bypass, "POST", "/api/integration/metrics", fn conn ->
+        conn
+        |> Plug.Conn.put_resp_header("location", "http://localhost:#{redirect_target.port}/stolen")
+        |> Plug.Conn.resp(302, "")
+      end)
+
+      # redirect_target has no expectations — if followed, Bypass fails the test
+      assert {:error, {:http_error, 302}} = ClientPortal.push_metrics(%{mrr_cents: 100_000})
+    end
+
+    test "fails closed when URL or API key is missing or invalid" do
+      on_exit(fn ->
+        Application.delete_env(:sle, :client_portal_url)
+        Application.delete_env(:sle, :client_portal_api_key)
+      end)
+
+      Application.delete_env(:sle, :client_portal_url)
+      Application.put_env(:sle, :client_portal_api_key, "key")
+      assert {:error, :missing_config} = ClientPortal.push_metrics(%{mrr_cents: 100_000})
+
+      Application.put_env(:sle, :client_portal_url, "ftp://example.com")
+      assert {:error, :missing_config} = ClientPortal.push_metrics(%{mrr_cents: 100_000})
+
+      Application.put_env(:sle, :client_portal_url, "https://example.com")
+      Application.put_env(:sle, :client_portal_api_key, "   ")
+      assert {:error, :missing_config} = ClientPortal.push_metrics(%{mrr_cents: 100_000})
+    end
   end
 end

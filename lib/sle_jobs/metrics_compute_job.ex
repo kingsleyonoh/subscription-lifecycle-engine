@@ -22,31 +22,32 @@ defmodule SLE.Jobs.MetricsComputeJob do
   @impl Oban.Worker
   @spec perform(Oban.Job.t()) :: :ok
   def perform(%Oban.Job{}) do
-    list_active_tenants()
+    list_active_tenant_ids()
     |> Enum.each(&compute_for_tenant/1)
 
     :ok
   end
 
-  defp compute_for_tenant(tenant) do
-    case Metrics.compute_snapshot(tenant.id) do
+  defp compute_for_tenant(tenant_id) do
+    case Metrics.compute_snapshot(tenant_id) do
       {:ok, snapshot} ->
         Logger.info(
-          "MetricsComputeJob: computed snapshot for tenant #{tenant.id}, " <>
+          "MetricsComputeJob: computed snapshot for tenant #{tenant_id}, " <>
             "MRR=#{snapshot.mrr_cents}, active=#{snapshot.active_count}"
         )
 
       {:error, changeset} ->
         Logger.error(
-          "MetricsComputeJob: failed to compute snapshot for tenant #{tenant.id}: " <>
+          "MetricsComputeJob: failed to compute snapshot for tenant #{tenant_id}: " <>
             "#{inspect(changeset.errors)}"
         )
     end
   end
 
-  defp list_active_tenants do
+  defp list_active_tenant_ids do
     Tenant
     |> where([t], t.is_active == true)
+    |> select([t], t.id)
     |> Repo.all()
   end
 end

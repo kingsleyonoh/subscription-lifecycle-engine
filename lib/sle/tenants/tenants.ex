@@ -59,6 +59,8 @@ defmodule SLE.Tenants do
     end
   end
 
+  def authenticate(_), do: {:error, :unauthorized}
+
   @doc """
   Gets a tenant by UUID.
 

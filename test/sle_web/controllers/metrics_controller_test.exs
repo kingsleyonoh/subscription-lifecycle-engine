@@ -154,6 +154,18 @@ defmodule SLEWeb.MetricsControllerTest do
       assert resp["data"] == []
     end
 
+    test "clamps excessively large period parameter without crashing", %{
+      conn: conn,
+      api_key: api_key
+    } do
+      conn =
+        conn
+        |> put_req_header("x-api-key", api_key)
+        |> get("/api/metrics/mrr", %{"period" => "9999999999d"})
+
+      assert %{"data" => []} = json_response(conn, 200)
+    end
+
     test "returns 401 without API key", %{conn: conn} do
       conn = get(conn, "/api/metrics/mrr")
       assert json_response(conn, 401)

@@ -136,5 +136,60 @@ defmodule SLE.Ecosystem.ReconEngineTest do
       assert {:error, {:http_error, 401}} =
                ReconEngine.sync_transactions([%{reference: "in_123"}])
     end
+
+    test "does not follow redirects (prevents SSRF and header leakage)" do
+      bypass = Bypass.open()
+      redirect_target = Bypass.open()
+
+      Application.put_env(:sle, :recon_engine_url, "http://localhost:#{bypass.port}")
+      Application.put_env(:sle, :recon_engine_api_key, "secret_key")
+
+      on_exit(fn ->
+        Application.delete_env(:sle, :recon_engine_url)
+        Application.delete_env(:sle, :recon_engine_api_key)
+      end)
+
+      Bypass.expect_once(bypass, "POST", "/api/v1/transactions/ingest/batch", fn conn ->
+        conn
+        |> Plug.Conn.put_resp_header("location", "http://localhost:#{redirect_target.port}/stolen")
+        |> Plug.Conn.resp(302, "")
+      end)
+
+      assert {:error, {:http_error, 302}} =
+               ReconEngine.sync_transactions([%{reference: "in_123"}])
+    end
+
+    test "returns error on malformed JSON response instead of raising" do
+      bypass = Bypass.open()
+
+      Application.put_env(:sle, :recon_engine_url, "http://localhost:#{bypass.port}")
+      Application.put_env(:sle, :recon_engine_api_key, "secret_key")
+
+      on_exit(fn ->
+        Application.delete_env(:sle, :recon_engine_url)
+        Application.delete_env(:sle, :recon_engine_api_key)
+      end)
+
+      Bypass.expect_once(bypass, "POST", "/api/v1/transactions/ingest/batch", fn conn ->
+        conn
+        |> Plug.Conn.put_resp_content_type("text/plain")
+        |> Plug.Conn.resp(200, "not-json{")
+      end)
+
+      assert {:error, :invalid_response} =
+               ReconEngine.sync_transactions([%{reference: "in_123"}])
+    end
+
+    test "fails closed when URL or API key is missing" do
+      on_exit(fn ->
+        Application.delete_env(:sle, :recon_engine_url)
+        Application.delete_env(:sle, :recon_engine_api_key)
+      end)
+
+      Application.delete_env(:sle, :recon_engine_url)
+      Application.delete_env(:sle, :recon_engine_api_key)
+
+      assert {:error, :missing_config} = ReconEngine.sync_transactions([%{reference: "in_123"}])
+    end
   end
 end

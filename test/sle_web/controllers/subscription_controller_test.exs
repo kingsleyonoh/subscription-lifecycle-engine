@@ -187,6 +187,20 @@ defmodule SLEWeb.SubscriptionControllerTest do
       assert resp["data"] == []
     end
 
+    test "returns empty list for invalid customer_id or plan_id UUID filters", %{
+      conn: conn,
+      api_key: api_key
+    } do
+      for params <- [%{"customer_id" => "not-a-uuid"}, %{"plan_id" => "not-a-uuid"}] do
+        resp_conn =
+          conn
+          |> put_req_header("x-api-key", api_key)
+          |> get("/api/subscriptions", params)
+
+        assert %{"data" => []} = json_response(resp_conn, 200)
+      end
+    end
+
     test "returns 401 without API key", %{conn: conn} do
       conn = get(conn, "/api/subscriptions")
       assert json_response(conn, 401)

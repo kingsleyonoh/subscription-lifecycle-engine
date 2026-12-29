@@ -123,4 +123,28 @@ defmodule SLE.EcosystemTest do
       assert :ok = Ecosystem.push_metrics(%{mrr_cents: 100_000})
     end
   end
+
+  describe "strict fail-closed feature flags" do
+    test "ignores non-boolean truthy values for all ecosystem flags" do
+      for {flag, fun} <- [
+            {:notification_hub_enabled, fn -> Ecosystem.emit_notification("test.event", %{}) end},
+            {:workflow_engine_enabled, fn -> Ecosystem.trigger_workflow("wf_1", %{}) end},
+            {:recon_engine_enabled, fn -> Ecosystem.sync_transactions([%{reference: "in_1"}]) end},
+            {:client_portal_enabled, fn -> Ecosystem.push_metrics(%{mrr_cents: 100}) end}
+          ] do
+        on_exit(fn -> Application.put_env(:sle, flag, false) end)
+
+        for value <- [nil, "false", "true", 1] do
+          if is_nil(value) do
+            Application.delete_env(:sle, flag)
+          else
+            Application.put_env(:sle, flag, value)
+          end
+
+          # No Mox expectations set — any client invocation fails verify_on_exit!
+          assert :ok = fun.()
+        end
+      end
+    end
+  end
 end

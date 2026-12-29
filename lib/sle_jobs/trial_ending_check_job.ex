@@ -21,6 +21,7 @@ defmodule SLE.Jobs.TrialEndingCheckJob do
   alias SLE.Subscriptions.Subscription
 
   @days_before_trial_end 3
+  @batch_limit 500
 
   @impl Oban.Worker
   @spec perform(Oban.Job.t()) :: :ok
@@ -39,6 +40,8 @@ defmodule SLE.Jobs.TrialEndingCheckJob do
     |> where([s], not is_nil(s.trial_end))
     |> where([s], s.trial_end <= ^cutoff)
     |> where([s], s.trial_ending_notified == false)
+    |> order_by([s], asc: s.trial_end, asc: s.id)
+    |> limit(@batch_limit)
     |> join(:inner, [s], c in assoc(s, :customer))
     |> join(:left, [s, _c], p in assoc(s, :plan))
     |> preload([s, c, p], customer: c, plan: p)

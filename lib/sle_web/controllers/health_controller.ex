@@ -71,16 +71,11 @@ defmodule SLEWeb.HealthController do
   """
   @spec ready(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def ready(conn, _params) do
-    db_status = check_database()
+    {db_health, latency_ms} = measure_db_latency()
     oban_status = check_oban()
-    {_db_health, latency_ms} = measure_db_latency()
 
-    overall =
-      if db_status == "connected" do
-        "ok"
-      else
-        "error"
-      end
+    db_status = if db_health == "error", do: "disconnected", else: "connected"
+    overall = if db_status == "connected", do: "ok", else: "error"
 
     status_code = if overall == "ok", do: 200, else: 503
 

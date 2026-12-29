@@ -44,9 +44,15 @@ defmodule SLEWeb.WebhookController do
     end
   end
 
-  defp validate_required_fields(nil, _), do: {:error, :bad_request}
-  defp validate_required_fields(_, nil), do: {:error, :bad_request}
-  defp validate_required_fields(_, _), do: :ok
+  defp validate_required_fields(id, type) when is_binary(id) and is_binary(type) do
+    if String.trim(id) != "" and String.trim(type) != "" do
+      :ok
+    else
+      {:error, :bad_request}
+    end
+  end
+
+  defp validate_required_fields(_, _), do: {:error, :bad_request}
 
   defp process_event(tenant_id, stripe_event_id, event_type, params) do
     case Idempotency.check(tenant_id, stripe_event_id) do
@@ -74,11 +80,24 @@ defmodule SLEWeb.WebhookController do
 
     case insert_event(attrs) do
       {:ok, event} ->
-        enqueue_processor(event)
-        {:ok, %{received: true}}
+        case enqueue_processor(event) do
+          {:ok, _job} -> {:ok, %{received: true}}
+          {:error, _reason} -> {:error, :service_unavailable}
+        end
 
-      {:error, changeset} ->
-        {:error, changeset}
+      {:error, %Ecto.Changeset{} = changeset} ->
+        if unique_idempotency_error?(changeset) do
+          {:ok, %{received: true, status: "duplicate"}}
+        else
+          {:error, changeset}
+        end
+    end
+  end
+
+  defp unique_idempotency_error?(%Ecto.Changeset{errors: errors}) do
+    case Keyword.get(errors, :idempotency_key) do
+      {_, opts} -> Keyword.get(opts, :constraint) == :unique
+      _ -> false
     end
   end
 
