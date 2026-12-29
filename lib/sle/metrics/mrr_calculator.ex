@@ -26,7 +26,7 @@ defmodule SLE.Metrics.MrrCalculator do
     Subscription
     |> where([s], s.tenant_id == ^tenant_id and s.status == "active")
     |> where([s], not is_nil(s.plan_id))
-    |> join(:inner, [s], p in Plan, on: s.plan_id == p.id)
+    |> join(:inner, [s], p in Plan, on: s.plan_id == p.id and p.tenant_id == ^tenant_id)
     |> select([s, p], {p.amount_cents, p.interval})
     |> Repo.all()
     |> Enum.reduce(0, fn {amount_cents, interval}, acc ->

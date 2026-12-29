@@ -13,6 +13,8 @@ defmodule SLE.Stripe.Client do
 
   require Logger
 
+  @max_retry_after_seconds 5
+
   @doc """
   Retry payment for an invoice. POST /v1/invoices/:id/pay
   """
@@ -97,8 +99,9 @@ defmodule SLE.Stripe.Client do
         fun.()
 
       {:error, {:rate_limited, retry_after}} ->
-        Logger.warning("[SLE.Stripe.Client] Rate limited, retrying after #{retry_after}s")
-        Process.sleep(retry_after * 1_000)
+        bounded_seconds = clamp_retry_after(retry_after)
+        Logger.warning("[SLE.Stripe.Client] Rate limited, retrying after #{bounded_seconds}s")
+        Process.sleep(bounded_seconds * 1_000)
         fun.()
 
       result ->
@@ -106,13 +109,37 @@ defmodule SLE.Stripe.Client do
     end
   end
 
+  defp clamp_retry_after(seconds) when is_integer(seconds) and seconds > 0 do
+    min(seconds, @max_retry_after_seconds)
+  end
+
+  defp clamp_retry_after(_), do: 1
+
+  defp parse_retry_after(raw) when is_map(raw) do
+    case Map.get(raw, "retry_after") do
+      val when is_integer(val) and val > 0 ->
+        min(val, @max_retry_after_seconds)
+
+      val when is_binary(val) ->
+        case Integer.parse(val) do
+          {int, _} when int > 0 -> min(int, @max_retry_after_seconds)
+          _ -> 1
+        end
+
+      _ ->
+        1
+    end
+  end
+
+  defp parse_retry_after(_), do: 1
+
   defp handle_stripe_error(%{code: :timeout}), do: {:error, :timeout}
   defp handle_stripe_error(%{message: _, code: :timeout}), do: {:error, :timeout}
 
   defp handle_stripe_error(%Stripe.Error{} = error) do
     case error.extra do
       %{http_status: 429, raw_error: raw} ->
-        retry_after = Map.get(raw || %{}, "retry_after", 1)
+        retry_after = parse_retry_after(raw)
         {:error, {:rate_limited, retry_after}}
 
       %{http_status: 402} ->
@@ -121,15 +148,25 @@ defmodule SLE.Stripe.Client do
       %{http_status: 404} ->
         {:error, :stripe_not_found}
 
-      _ ->
-        Logger.error("[SLE.Stripe.Client] Stripe error: #{inspect(error)}")
+      extra ->
+        status = if is_map(extra), do: Map.get(extra, :http_status), else: nil
+
+        Logger.error(
+          "[SLE.Stripe.Client] Stripe error: code=#{inspect(error.code)} status=#{inspect(status)}"
+        )
+
         {:error, {:stripe_error, error.message}}
     end
   end
 
-  defp handle_stripe_error(error) do
-    Logger.error("[SLE.Stripe.Client] Unknown error: #{inspect(error)}")
-    {:error, {:unknown, inspect(error)}}
+  defp handle_stripe_error(%{__struct__: mod}) do
+    Logger.error("[SLE.Stripe.Client] Unexpected error: #{inspect(mod)}")
+    {:error, {:unknown, inspect(mod)}}
+  end
+
+  defp handle_stripe_error(_error) do
+    Logger.error("[SLE.Stripe.Client] Unexpected non-struct error")
+    {:error, {:unknown, "unexpected_error"}}
   end
 
   defp normalize_invoice(invoice) do

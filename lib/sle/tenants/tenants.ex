@@ -46,7 +46,7 @@ defmodule SLE.Tenants do
 
   Returns `{:ok, tenant}` or `{:error, :unauthorized}`.
   """
-  @spec authenticate(String.t() | nil) :: {:ok, Tenant.t()} | {:error, :unauthorized}
+  @spec authenticate(term()) :: {:ok, Tenant.t()} | {:error, :unauthorized}
   def authenticate(nil), do: {:error, :unauthorized}
   def authenticate(""), do: {:error, :unauthorized}
 
@@ -58,6 +58,8 @@ defmodule SLE.Tenants do
       tenant -> {:ok, tenant}
     end
   end
+
+  def authenticate(_), do: {:error, :unauthorized}
 
   @doc """
   Gets a tenant by UUID.

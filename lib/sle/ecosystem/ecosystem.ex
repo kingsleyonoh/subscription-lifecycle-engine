@@ -21,7 +21,7 @@ defmodule SLE.Ecosystem do
   """
   @spec emit_notification(String.t(), map()) :: :ok
   def emit_notification(event_type, payload) do
-    if Application.get_env(:sle, :notification_hub_enabled, false) do
+    if Application.get_env(:sle, :notification_hub_enabled, false) === true do
       client = Application.get_env(:sle, :notification_hub_client)
       client.send_event(event_type, payload)
     else
@@ -40,7 +40,7 @@ defmodule SLE.Ecosystem do
   """
   @spec trigger_workflow(String.t(), map()) :: {:ok, String.t()} | {:error, term()} | :ok
   def trigger_workflow(workflow_id, trigger_data) do
-    if Application.get_env(:sle, :workflow_engine_enabled, false) do
+    if Application.get_env(:sle, :workflow_engine_enabled, false) === true do
       client = Application.get_env(:sle, :workflow_engine_client)
       client.execute_workflow(workflow_id, trigger_data)
     else
@@ -59,7 +59,7 @@ defmodule SLE.Ecosystem do
   """
   @spec sync_transactions(list(map())) :: {:ok, map()} | {:error, term()} | :ok
   def sync_transactions(transactions) do
-    if Application.get_env(:sle, :recon_engine_enabled, false) do
+    if Application.get_env(:sle, :recon_engine_enabled, false) === true do
       client = Application.get_env(:sle, :recon_engine_client)
       client.sync_transactions(transactions)
     else
@@ -81,7 +81,7 @@ defmodule SLE.Ecosystem do
   """
   @spec push_metrics(map()) :: :ok | {:error, term()}
   def push_metrics(metrics) do
-    if Application.get_env(:sle, :client_portal_enabled, false) do
+    if Application.get_env(:sle, :client_portal_enabled, false) === true do
       client = Application.get_env(:sle, :client_portal_client)
       client.push_metrics(metrics)
     else

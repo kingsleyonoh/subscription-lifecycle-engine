@@ -12,6 +12,7 @@ defmodule SLE.Customers do
   alias SLE.Repo
 
   @default_limit 25
+  @max_limit 100
 
   # --- Public API ---
 
@@ -59,8 +60,8 @@ defmodule SLE.Customers do
   """
   @spec list(Ecto.UUID.t(), keyword()) :: [Customer.t()]
   def list(tenant_id, opts \\ []) do
-    limit = Keyword.get(opts, :limit, @default_limit)
-    offset = Keyword.get(opts, :offset, 0)
+    limit = opts |> Keyword.get(:limit, @default_limit) |> clamp_limit()
+    offset = opts |> Keyword.get(:offset, 0) |> clamp_offset()
 
     Customer
     |> where([c], c.tenant_id == ^tenant_id)
@@ -103,4 +104,12 @@ defmodule SLE.Customers do
     |> where([c], c.tenant_id == ^tenant_id and c.stripe_customer_id == ^stripe_customer_id)
     |> Repo.one()
   end
+
+  defp clamp_limit(limit) when is_integer(limit) and limit > @max_limit, do: @max_limit
+  defp clamp_limit(limit) when is_integer(limit) and limit < 1, do: @default_limit
+  defp clamp_limit(limit) when is_integer(limit), do: limit
+  defp clamp_limit(_), do: @default_limit
+
+  defp clamp_offset(offset) when is_integer(offset) and offset >= 0, do: offset
+  defp clamp_offset(_), do: 0
 end

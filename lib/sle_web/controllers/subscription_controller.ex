@@ -182,8 +182,19 @@ defmodule SLEWeb.SubscriptionController do
 
   defp maybe_filter(query, _field, nil), do: query
   defp maybe_filter(query, :status, val), do: where(query, [s], s.status == ^val)
-  defp maybe_filter(query, :customer_id, val), do: where(query, [s], s.customer_id == ^val)
-  defp maybe_filter(query, :plan_id, val), do: where(query, [s], s.plan_id == ^val)
+  defp maybe_filter(query, :customer_id, val) do
+    case Ecto.UUID.cast(val) do
+      {:ok, uuid} -> where(query, [s], s.customer_id == ^uuid)
+      :error -> where(query, [s], false)
+    end
+  end
+
+  defp maybe_filter(query, :plan_id, val) do
+    case Ecto.UUID.cast(val) do
+      {:ok, uuid} -> where(query, [s], s.plan_id == ^uuid)
+      :error -> where(query, [s], false)
+    end
+  end
 
   defp maybe_put_opt(opts, _key, nil), do: opts
   defp maybe_put_opt(opts, key, val), do: Keyword.put(opts, key, val)

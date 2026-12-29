@@ -14,6 +14,7 @@ defmodule SLE.Billing do
   alias SLE.Subscriptions.Subscription
 
   @default_limit 25
+  @max_limit 100
 
   # --- Plans Public API ---
 
@@ -65,8 +66,8 @@ defmodule SLE.Billing do
   @spec list_plans(Ecto.UUID.t(), keyword()) :: [Plan.t()]
   def list_plans(tenant_id, opts \\ []) do
     include_inactive = Keyword.get(opts, :include_inactive, false)
-    limit = Keyword.get(opts, :limit, @default_limit)
-    offset = Keyword.get(opts, :offset, 0)
+    limit = opts |> Keyword.get(:limit, @default_limit) |> clamp_limit()
+    offset = opts |> Keyword.get(:offset, 0) |> clamp_offset()
 
     Plan
     |> where([p], p.tenant_id == ^tenant_id)
@@ -149,8 +150,8 @@ defmodule SLE.Billing do
   """
   @spec list_invoices(Ecto.UUID.t(), keyword()) :: [Invoice.t()]
   def list_invoices(tenant_id, opts \\ []) do
-    limit = Keyword.get(opts, :limit, @default_limit)
-    offset = Keyword.get(opts, :offset, 0)
+    limit = opts |> Keyword.get(:limit, @default_limit) |> clamp_limit()
+    offset = opts |> Keyword.get(:offset, 0) |> clamp_offset()
 
     Invoice
     |> where([i], i.tenant_id == ^tenant_id)
@@ -260,8 +261,22 @@ defmodule SLE.Billing do
 
   defp maybe_filter_subscription(query, opts) do
     case Keyword.get(opts, :subscription_id) do
-      nil -> query
-      sub_id -> where(query, [i], i.subscription_id == ^sub_id)
+      nil ->
+        query
+
+      sub_id ->
+        case Ecto.UUID.cast(sub_id) do
+          {:ok, uuid} -> where(query, [i], i.subscription_id == ^uuid)
+          :error -> where(query, [i], false)
+        end
     end
   end
+
+  defp clamp_limit(limit) when is_integer(limit) and limit > @max_limit, do: @max_limit
+  defp clamp_limit(limit) when is_integer(limit) and limit < 1, do: @default_limit
+  defp clamp_limit(limit) when is_integer(limit), do: limit
+  defp clamp_limit(_), do: @default_limit
+
+  defp clamp_offset(offset) when is_integer(offset) and offset >= 0, do: offset
+  defp clamp_offset(_), do: 0
 end

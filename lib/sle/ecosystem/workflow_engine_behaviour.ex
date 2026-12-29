@@ -4,5 +4,5 @@ defmodule SLE.Ecosystem.WorkflowEngineBehaviour do
   """
 
   @callback execute_workflow(String.t(), map()) ::
-              {:ok, String.t()} | {:error, term()}
+              {:ok, String.t() | nil} | {:error, term()}
 end

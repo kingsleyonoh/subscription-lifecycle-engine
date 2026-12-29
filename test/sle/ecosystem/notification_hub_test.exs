@@ -109,5 +109,42 @@ defmodule SLE.Ecosystem.NotificationHubTest do
       assert_receive {:event_id, id2}
       assert id1 != id2
     end
+
+    test "does not follow redirects (prevents SSRF and header leakage)" do
+      bypass = Bypass.open()
+      redirect_target = Bypass.open()
+
+      Application.put_env(:sle, :notification_hub_url, "http://localhost:#{bypass.port}")
+      Application.put_env(:sle, :notification_hub_api_key, "secret_key")
+
+      on_exit(fn ->
+        Application.delete_env(:sle, :notification_hub_url)
+        Application.delete_env(:sle, :notification_hub_api_key)
+      end)
+
+      Bypass.expect_once(bypass, "POST", "/api/events", fn conn ->
+        conn
+        |> Plug.Conn.put_resp_header("location", "http://localhost:#{redirect_target.port}/stolen")
+        |> Plug.Conn.resp(302, "")
+      end)
+
+      assert :ok = NotificationHub.send_event("test.event", %{})
+    end
+
+    test "fails closed when URL or API key is missing" do
+      on_exit(fn ->
+        Application.delete_env(:sle, :notification_hub_url)
+        Application.delete_env(:sle, :notification_hub_api_key)
+      end)
+
+      Application.delete_env(:sle, :notification_hub_url)
+      Application.delete_env(:sle, :notification_hub_api_key)
+
+      assert :ok = NotificationHub.send_event("test.event", %{})
+
+      Application.put_env(:sle, :notification_hub_url, "https://?x")
+      Application.put_env(:sle, :notification_hub_api_key, "secret_key")
+      assert :ok = NotificationHub.send_event("test.event", %{})
+    end
   end
 end

@@ -86,8 +86,12 @@ defmodule SLEWeb.InvoiceController do
   defp maybe_filter(query, _field, nil), do: query
   defp maybe_filter(query, :status, val), do: where(query, [i], i.status == ^val)
 
-  defp maybe_filter(query, :subscription_id, val),
-    do: where(query, [i], i.subscription_id == ^val)
+  defp maybe_filter(query, :subscription_id, val) do
+    case Ecto.UUID.cast(val) do
+      {:ok, uuid} -> where(query, [i], i.subscription_id == ^uuid)
+      :error -> where(query, [i], false)
+    end
+  end
 
   defp maybe_filter_since(query, nil), do: query
 

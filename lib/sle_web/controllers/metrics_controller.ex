@@ -17,6 +17,7 @@ defmodule SLEWeb.MetricsController do
 
   @default_mrr_period 30
   @default_churn_period 90
+  @max_period_days 365
 
   @doc "GET /api/metrics/overview — latest snapshot summary."
   @spec overview(Plug.Conn.t(), map()) :: Plug.Conn.t()
@@ -90,10 +91,18 @@ defmodule SLEWeb.MetricsController do
 
   defp parse_period(period_str, default) when is_binary(period_str) do
     case Regex.run(~r/^(\d+)d$/, period_str) do
-      [_, days] -> String.to_integer(days)
-      _ -> default
+      [_, days] ->
+        case Integer.parse(days) do
+          {n, ""} when n >= 1 -> min(n, @max_period_days)
+          _ -> default
+        end
+
+      _ ->
+        default
     end
   end
+
+  defp parse_period(_, default), do: default
 
   defp decimal_to_string(nil), do: "0.0000"
   defp decimal_to_string(%Decimal{} = d), do: Decimal.to_string(d)

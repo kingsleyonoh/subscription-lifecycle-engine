@@ -44,9 +44,15 @@ defmodule SLEWeb.WebhookController do
     end
   end
 
-  defp validate_required_fields(nil, _), do: {:error, :bad_request}
-  defp validate_required_fields(_, nil), do: {:error, :bad_request}
-  defp validate_required_fields(_, _), do: :ok
+  defp validate_required_fields(id, type) when is_binary(id) and is_binary(type) do
+    if String.trim(id) != "" and String.trim(type) != "" do
+      :ok
+    else
+      {:error, :bad_request}
+    end
+  end
+
+  defp validate_required_fields(_, _), do: {:error, :bad_request}
 
   defp process_event(tenant_id, stripe_event_id, event_type, params) do
     case Idempotency.check(tenant_id, stripe_event_id) do
@@ -72,25 +78,37 @@ defmodule SLEWeb.WebhookController do
       idempotency_key: idempotency_key
     }
 
-    case insert_event(attrs) do
-      {:ok, event} ->
-        enqueue_processor(event)
+    inserter = Application.get_env(:sle, :oban_multi_inserter, &Oban.insert/3)
+
+    multi =
+      Ecto.Multi.new()
+      |> Ecto.Multi.insert(:event, SubscriptionEvent.changeset(%SubscriptionEvent{}, attrs))
+      |> then(fn multi ->
+        inserter.(multi, :enqueue_event, fn %{event: event} ->
+          EventProcessorJob.new(%{subscription_event_id: event.id})
+        end)
+      end)
+
+    case Repo.transaction(multi) do
+      {:ok, %{event: _event, enqueue_event: _job}} ->
         {:ok, %{received: true}}
 
-      {:error, changeset} ->
-        {:error, changeset}
+      {:error, :event, %Ecto.Changeset{} = changeset, _changes} ->
+        if unique_idempotency_error?(changeset) do
+          {:ok, %{received: true, status: "duplicate"}}
+        else
+          {:error, changeset}
+        end
+
+      {:error, :enqueue_event, _reason, _changes} ->
+        {:error, :service_unavailable}
     end
   end
 
-  defp insert_event(attrs) do
-    %SubscriptionEvent{}
-    |> SubscriptionEvent.changeset(attrs)
-    |> Repo.insert()
-  end
-
-  defp enqueue_processor(event) do
-    %{subscription_event_id: event.id}
-    |> EventProcessorJob.new()
-    |> Oban.insert()
+  defp unique_idempotency_error?(%Ecto.Changeset{errors: errors}) do
+    case Keyword.get(errors, :idempotency_key) do
+      {_, opts} -> Keyword.get(opts, :constraint) == :unique
+      _ -> false
+    end
   end
 end

@@ -14,6 +14,7 @@ defmodule SLE.Subscriptions do
   alias SLE.Subscriptions.{StateMachine, Subscription, SubscriptionEvent, SubscriptionSync}
 
   @default_limit 25
+  @max_limit 100
 
   # --- Public API ---
 
@@ -52,8 +53,8 @@ defmodule SLE.Subscriptions do
   """
   @spec list(Ecto.UUID.t(), keyword()) :: [Subscription.t()]
   def list(tenant_id, opts \\ []) do
-    limit = Keyword.get(opts, :limit, @default_limit)
-    offset = Keyword.get(opts, :offset, 0)
+    limit = opts |> Keyword.get(:limit, @default_limit) |> clamp_limit()
+    offset = opts |> Keyword.get(:offset, 0) |> clamp_offset()
 
     Subscription
     |> where([s], s.tenant_id == ^tenant_id)
@@ -232,15 +233,27 @@ defmodule SLE.Subscriptions do
 
   defp maybe_filter_customer(query, opts) do
     case Keyword.get(opts, :customer_id) do
-      nil -> query
-      customer_id -> where(query, [s], s.customer_id == ^customer_id)
+      nil ->
+        query
+
+      customer_id ->
+        case Ecto.UUID.cast(customer_id) do
+          {:ok, uuid} -> where(query, [s], s.customer_id == ^uuid)
+          :error -> where(query, [s], false)
+        end
     end
   end
 
   defp maybe_filter_plan(query, opts) do
     case Keyword.get(opts, :plan_id) do
-      nil -> query
-      plan_id -> where(query, [s], s.plan_id == ^plan_id)
+      nil ->
+        query
+
+      plan_id ->
+        case Ecto.UUID.cast(plan_id) do
+          {:ok, uuid} -> where(query, [s], s.plan_id == ^uuid)
+          :error -> where(query, [s], false)
+        end
     end
   end
 
@@ -266,4 +279,12 @@ defmodule SLE.Subscriptions do
         where(query, [e], e.inserted_at >= ^dt)
     end
   end
+
+  defp clamp_limit(limit) when is_integer(limit) and limit > @max_limit, do: @max_limit
+  defp clamp_limit(limit) when is_integer(limit) and limit < 1, do: @default_limit
+  defp clamp_limit(limit) when is_integer(limit), do: limit
+  defp clamp_limit(_), do: @default_limit
+
+  defp clamp_offset(offset) when is_integer(offset) and offset >= 0, do: offset
+  defp clamp_offset(_), do: 0
 end

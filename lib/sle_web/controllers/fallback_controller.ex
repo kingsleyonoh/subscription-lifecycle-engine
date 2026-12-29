@@ -82,4 +82,11 @@ defmodule SLEWeb.FallbackController do
     |> put_view(json: SLEWeb.ErrorJSON)
     |> json(%{error: %{code: "CONFLICT", message: "Subscription is not paused"}})
   end
+
+  def call(conn, {:error, :service_unavailable}) do
+    conn
+    |> put_status(:service_unavailable)
+    |> put_view(json: SLEWeb.ErrorJSON)
+    |> json(%{error: %{code: "SERVICE_UNAVAILABLE", message: "Service temporarily unavailable"}})
+  end
 end

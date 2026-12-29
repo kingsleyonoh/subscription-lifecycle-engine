@@ -202,5 +202,25 @@ defmodule SLEWeb.WebhookControllerTest do
 
       assert json_response(conn, 400)
     end
+
+    test "rejects blank or non-string id and type fields with 400", %{
+      conn: conn,
+      api_key: api_key
+    } do
+      for payload <- [
+            %{"id" => "   ", "type" => "invoice.paid"},
+            %{"id" => "evt_blank_type", "type" => ""},
+            %{"id" => 123, "type" => "invoice.paid"},
+            %{"id" => "evt_bad_type", "type" => ["invoice.paid"]}
+          ] do
+        resp_conn =
+          conn
+          |> put_req_header("x-api-key", api_key)
+          |> put_req_header("content-type", "application/json")
+          |> post("/api/webhook-handler", payload)
+
+        assert json_response(resp_conn, 400)
+      end
+    end
   end
 end

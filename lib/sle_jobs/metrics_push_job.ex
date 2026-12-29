@@ -22,6 +22,8 @@ defmodule SLE.Jobs.MetricsPushJob do
   alias SLE.Metrics.MetricsSnapshot
   alias SLE.Repo
 
+  @batch_limit 500
+
   @impl Oban.Worker
   @spec perform(Oban.Job.t()) :: :ok
   def perform(%Oban.Job{}) do
@@ -38,7 +40,8 @@ defmodule SLE.Jobs.MetricsPushJob do
   defp fetch_unsynced_snapshots do
     MetricsSnapshot
     |> where([m], m.synced_to_portal == false)
-    |> order_by([m], asc: m.period_end)
+    |> order_by([m], asc: m.period_end, asc: m.id)
+    |> limit(@batch_limit)
     |> Repo.all()
   end
 

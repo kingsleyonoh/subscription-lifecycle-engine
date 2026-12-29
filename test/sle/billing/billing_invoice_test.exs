@@ -209,6 +209,21 @@ defmodule SLE.Billing.InvoiceContextTest do
       assert hd(invoices).subscription_id == sub_a.id
     end
 
+    test "returns empty list for invalid subscription_id UUID filter" do
+      tenant = insert(:tenant)
+      customer = insert(:customer, tenant_id: tenant.id)
+      sub = insert(:subscription, tenant_id: tenant.id, customer_id: customer.id)
+
+      insert(:invoice,
+        tenant_id: tenant.id,
+        subscription_id: sub.id,
+        customer_id: customer.id,
+        stripe_invoice_id: "in_bad_uuid"
+      )
+
+      assert Billing.list_invoices(tenant.id, subscription_id: "not-a-uuid") == []
+    end
+
     test "supports limit option" do
       tenant = insert(:tenant)
       customer = insert(:customer, tenant_id: tenant.id)

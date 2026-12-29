@@ -164,6 +164,22 @@ defmodule SLE.SubscriptionsTest do
       assert hd(subs).plan_id == plan_a.id
     end
 
+    test "returns empty list for invalid customer_id or plan_id UUID filters" do
+      tenant = insert(:tenant)
+      customer = insert(:customer, tenant_id: tenant.id)
+      plan = insert(:plan, tenant_id: tenant.id)
+
+      insert(:subscription,
+        tenant_id: tenant.id,
+        customer_id: customer.id,
+        plan_id: plan.id,
+        stripe_subscription_id: "sub_bad_uuid"
+      )
+
+      assert Subscriptions.list(tenant.id, customer_id: "not-a-uuid") == []
+      assert Subscriptions.list(tenant.id, plan_id: "not-a-uuid") == []
+    end
+
     test "supports limit option" do
       tenant = insert(:tenant)
       customer = insert(:customer, tenant_id: tenant.id)

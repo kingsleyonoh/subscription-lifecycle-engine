@@ -22,12 +22,16 @@ defmodule SLE.Jobs.DunningEscalationJob do
   alias SLE.Repo
   alias SLE.Subscriptions
 
+  @batch_limit 200
+
   @impl Oban.Worker
   @spec perform(Oban.Job.t()) :: :ok
   def perform(%Oban.Job{}) do
     exhausted_attempts =
       DunningAttempt
       |> where([d], d.status == "exhausted")
+      |> order_by([d], asc: d.inserted_at)
+      |> limit(@batch_limit)
       |> preload([:subscription, :customer, :invoice, subscription: [:plan]])
       |> Repo.all()
 

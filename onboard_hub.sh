@@ -1,7 +1,7 @@
 #!/bin/bash
-API_KEY="d2cd62fd0530c9d95b25e1e8845dd3003e825bcd702a085f"
-HUB="https://notify.kingsleyonoh.com"
-RECIPIENT="harrisononh3@gmail.com"
+API_KEY="${NOTIFICATION_HUB_API_KEY:?NOTIFICATION_HUB_API_KEY is required}"
+HUB="${NOTIFICATION_HUB_URL:-https://notify.kingsleyonoh.com}"
+RECIPIENT="${NOTIFICATION_RECIPIENT:?NOTIFICATION_RECIPIENT is required}"
 
 echo "=== Creating 12 templates ==="
 
@@ -124,6 +124,6 @@ echo ""
 echo ""
 echo "=== DONE ==="
 echo "Tenant: Subscription Lifecycle Engine"
-echo "API Key: $API_KEY"
+echo "API Key: [redacted]"
 echo "Templates: 12"
 echo "Rules: 11 (all -> email -> $RECIPIENT)"
