@@ -78,19 +78,30 @@ defmodule SLEWeb.WebhookController do
       idempotency_key: idempotency_key
     }
 
-    case insert_event(attrs) do
-      {:ok, event} ->
-        case enqueue_processor(event) do
-          {:ok, _job} -> {:ok, %{received: true}}
-          {:error, _reason} -> {:error, :service_unavailable}
-        end
+    inserter = Application.get_env(:sle, :oban_multi_inserter, &Oban.insert/3)
 
-      {:error, %Ecto.Changeset{} = changeset} ->
+    multi =
+      Ecto.Multi.new()
+      |> Ecto.Multi.insert(:event, SubscriptionEvent.changeset(%SubscriptionEvent{}, attrs))
+      |> then(fn multi ->
+        inserter.(multi, :enqueue_event, fn %{event: event} ->
+          EventProcessorJob.new(%{subscription_event_id: event.id})
+        end)
+      end)
+
+    case Repo.transaction(multi) do
+      {:ok, %{event: _event, enqueue_event: _job}} ->
+        {:ok, %{received: true}}
+
+      {:error, :event, %Ecto.Changeset{} = changeset, _changes} ->
         if unique_idempotency_error?(changeset) do
           {:ok, %{received: true, status: "duplicate"}}
         else
           {:error, changeset}
         end
+
+      {:error, :enqueue_event, _reason, _changes} ->
+        {:error, :service_unavailable}
     end
   end
 
@@ -99,17 +110,5 @@ defmodule SLEWeb.WebhookController do
       {_, opts} -> Keyword.get(opts, :constraint) == :unique
       _ -> false
     end
-  end
-
-  defp insert_event(attrs) do
-    %SubscriptionEvent{}
-    |> SubscriptionEvent.changeset(attrs)
-    |> Repo.insert()
-  end
-
-  defp enqueue_processor(event) do
-    %{subscription_event_id: event.id}
-    |> EventProcessorJob.new()
-    |> Oban.insert()
   end
 end

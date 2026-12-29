@@ -261,8 +261,14 @@ defmodule SLE.Billing do
 
   defp maybe_filter_subscription(query, opts) do
     case Keyword.get(opts, :subscription_id) do
-      nil -> query
-      sub_id -> where(query, [i], i.subscription_id == ^sub_id)
+      nil ->
+        query
+
+      sub_id ->
+        case Ecto.UUID.cast(sub_id) do
+          {:ok, uuid} -> where(query, [i], i.subscription_id == ^uuid)
+          :error -> where(query, [i], false)
+        end
     end
   end
 

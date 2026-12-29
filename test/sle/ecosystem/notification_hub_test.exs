@@ -141,6 +141,10 @@ defmodule SLE.Ecosystem.NotificationHubTest do
       Application.delete_env(:sle, :notification_hub_api_key)
 
       assert :ok = NotificationHub.send_event("test.event", %{})
+
+      Application.put_env(:sle, :notification_hub_url, "https://?x")
+      Application.put_env(:sle, :notification_hub_api_key, "secret_key")
+      assert :ok = NotificationHub.send_event("test.event", %{})
     end
   end
 end

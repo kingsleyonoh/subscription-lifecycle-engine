@@ -158,6 +158,12 @@ defmodule SLE.Ecosystem.ClientPortalTest do
       Application.put_env(:sle, :client_portal_url, "ftp://example.com")
       assert {:error, :missing_config} = ClientPortal.push_metrics(%{mrr_cents: 100_000})
 
+      Application.put_env(:sle, :client_portal_url, "https://?x")
+      assert {:error, :missing_config} = ClientPortal.push_metrics(%{mrr_cents: 100_000})
+
+      Application.put_env(:sle, :client_portal_url, "https:///no-host")
+      assert {:error, :missing_config} = ClientPortal.push_metrics(%{mrr_cents: 100_000})
+
       Application.put_env(:sle, :client_portal_url, "https://example.com")
       Application.put_env(:sle, :client_portal_api_key, "   ")
       assert {:error, :missing_config} = ClientPortal.push_metrics(%{mrr_cents: 100_000})

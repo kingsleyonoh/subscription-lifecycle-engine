@@ -166,6 +166,18 @@ defmodule SLEWeb.MetricsControllerTest do
       assert %{"data" => []} = json_response(conn, 200)
     end
 
+    test "falls back to default period for non-binary period parameter", %{
+      conn: conn,
+      api_key: api_key
+    } do
+      conn =
+        conn
+        |> put_req_header("x-api-key", api_key)
+        |> get("/api/metrics/mrr?period[]=30d")
+
+      assert %{"data" => []} = json_response(conn, 200)
+    end
+
     test "returns 401 without API key", %{conn: conn} do
       conn = get(conn, "/api/metrics/mrr")
       assert json_response(conn, 401)

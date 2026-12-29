@@ -24,9 +24,13 @@ defmodule SLEWeb.Plugs.RateLimit do
   @behaviour Plug
 
   @table :sle_rate_limit
+  @prune_key {__MODULE__, :last_prune_at}
+  @never_pruned -9_223_372_036_854_775_808
   @default_limit 100
   @default_window_ms 60_000
   @prune_threshold 1_000
+  @prune_cooldown_ms 5_000
+  @max_entries 10_000
 
   @impl true
   @spec init(keyword()) :: keyword()
@@ -61,6 +65,10 @@ defmodule SLEWeb.Plugs.RateLimit do
       :ets.delete_all_objects(@table)
     end
 
+    if ref = :persistent_term.get(@prune_key, nil) do
+      :atomics.put(ref, 1, @never_pruned)
+    end
+
     :ok
   end
 
@@ -81,42 +89,59 @@ defmodule SLEWeb.Plugs.RateLimit do
 
   defp check_rate(key, limit, window_ms, now) do
     window_start = now - window_ms
+    expires_at = now + window_ms
 
     # Clean expired entries and count current window
     case :ets.lookup(@table, key) do
-      [{^key, timestamps}] ->
+      [{^key, timestamps, _expires_at}] ->
         valid = Enum.filter(timestamps, fn ts -> ts > window_start end)
 
         if length(valid) >= limit do
           :rate_limited
         else
-          :ets.insert(@table, {key, [now | valid]})
+          :ets.insert(@table, {key, [now | valid], expires_at})
           :ok
         end
 
       [] ->
-        maybe_prune_expired(now, window_ms)
-        :ets.insert(@table, {key, [now]})
-        :ok
+        maybe_prune_expired(now)
+
+        if :ets.info(@table, :size) >= @max_entries do
+          :rate_limited
+        else
+          :ets.insert(@table, {key, [now], expires_at})
+          :ok
+        end
     end
   end
 
-  defp maybe_prune_expired(now, window_ms) do
-    if :ets.info(@table, :size) >= @prune_threshold do
-      cutoff = now - window_ms
+  defp maybe_prune_expired(now) do
+    if :ets.info(@table, :size) >= @prune_threshold and acquire_prune_slot(now) do
+      :ets.select_delete(@table, [{{:_, :_, :"$1"}, [{:<, :"$1", now}], [true]}])
+    end
+  end
 
-      :ets.foldl(
-        fn {k, timestamps}, acc ->
-          case Enum.filter(timestamps, &(&1 > cutoff)) do
-            [] -> :ets.delete(@table, k)
-            valid -> :ets.insert(@table, {k, valid})
-          end
+  defp acquire_prune_slot(now) do
+    ref = prune_atomics()
+    last = :atomics.get(ref, 1)
 
-          acc
-        end,
-        :ok,
-        @table
-      )
+    if last == @never_pruned or now - last >= @prune_cooldown_ms do
+      :atomics.compare_exchange(ref, 1, last, now) == :ok
+    else
+      false
+    end
+  end
+
+  defp prune_atomics do
+    case :persistent_term.get(@prune_key, nil) do
+      nil ->
+        ref = :atomics.new(1, signed: true)
+        :atomics.put(ref, 1, @never_pruned)
+        :persistent_term.put(@prune_key, ref)
+        ref
+
+      ref ->
+        ref
     end
   end
 

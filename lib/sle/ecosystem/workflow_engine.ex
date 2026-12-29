@@ -52,6 +52,11 @@ defmodule SLE.Ecosystem.WorkflowEngine do
     {:ok, id}
   end
 
+  defp handle_success_body(%{} = _map, workflow_id) do
+    Logger.info("WorkflowEngine: executed #{workflow_id} -> nil")
+    {:ok, nil}
+  end
+
   defp handle_success_body(body, workflow_id) when is_binary(body) do
     case Jason.decode(body) do
       {:ok, %{} = map} ->
@@ -69,9 +74,9 @@ defmodule SLE.Ecosystem.WorkflowEngine do
     end
   end
 
-  defp handle_success_body(_resp_body, workflow_id) do
-    Logger.info("WorkflowEngine: executed #{workflow_id} -> nil")
-    {:ok, nil}
+  defp handle_success_body(_resp_body, _workflow_id) do
+    Logger.warning("WorkflowEngine: unexpected response body type")
+    {:error, :invalid_response}
   end
 
   defp validate_workflow_id(workflow_id) when is_binary(workflow_id) do
@@ -101,11 +106,14 @@ defmodule SLE.Ecosystem.WorkflowEngine do
   defp validate_url(url) when is_binary(url) do
     trimmed = url |> String.trim() |> String.trim_trailing("/")
 
-    if String.starts_with?(trimmed, ["http://", "https://"]) do
-      {:ok, trimmed}
-    else
-      Logger.warning("WorkflowEngine: missing or invalid URL configuration")
-      {:error, :missing_config}
+    case URI.parse(trimmed) do
+      %URI{scheme: scheme, host: host}
+      when scheme in ["http", "https"] and is_binary(host) and host != "" ->
+        {:ok, trimmed}
+
+      _ ->
+        Logger.warning("WorkflowEngine: missing or invalid URL configuration")
+        {:error, :missing_config}
     end
   end
 

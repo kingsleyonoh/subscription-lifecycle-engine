@@ -190,6 +190,10 @@ defmodule SLE.Ecosystem.ReconEngineTest do
       Application.delete_env(:sle, :recon_engine_api_key)
 
       assert {:error, :missing_config} = ReconEngine.sync_transactions([%{reference: "in_123"}])
+
+      Application.put_env(:sle, :recon_engine_url, "https://?x")
+      Application.put_env(:sle, :recon_engine_api_key, "secret_key")
+      assert {:error, :missing_config} = ReconEngine.sync_transactions([%{reference: "in_123"}])
     end
   end
 end

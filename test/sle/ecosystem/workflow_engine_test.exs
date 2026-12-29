@@ -156,6 +156,51 @@ defmodule SLE.Ecosystem.WorkflowEngineTest do
       Application.delete_env(:sle, :workflow_engine_api_key)
 
       assert {:error, :missing_config} = WorkflowEngine.execute_workflow("wf_123", %{})
+
+      Application.put_env(:sle, :workflow_engine_url, "https://?x")
+      Application.put_env(:sle, :workflow_engine_api_key, "secret_key")
+      assert {:error, :missing_config} = WorkflowEngine.execute_workflow("wf_123", %{})
+    end
+
+    test "returns invalid_response for non-map JSON response bodies" do
+      bypass = Bypass.open()
+
+      Application.put_env(:sle, :workflow_engine_url, "http://localhost:#{bypass.port}")
+      Application.put_env(:sle, :workflow_engine_api_key, "secret_key")
+
+      on_exit(fn ->
+        Application.delete_env(:sle, :workflow_engine_url)
+        Application.delete_env(:sle, :workflow_engine_api_key)
+      end)
+
+      Bypass.expect_once(bypass, "POST", "/api/workflows/wf_123/execute", fn conn ->
+        conn
+        |> Plug.Conn.put_resp_content_type("application/json")
+        |> Plug.Conn.resp(200, Jason.encode!(["unexpected", "array"]))
+      end)
+
+      assert {:error, :invalid_response} =
+               WorkflowEngine.execute_workflow("wf_123", %{amount: 1000})
+    end
+
+    test "returns {:ok, nil} for map response without execution_id" do
+      bypass = Bypass.open()
+
+      Application.put_env(:sle, :workflow_engine_url, "http://localhost:#{bypass.port}")
+      Application.put_env(:sle, :workflow_engine_api_key, "secret_key")
+
+      on_exit(fn ->
+        Application.delete_env(:sle, :workflow_engine_url)
+        Application.delete_env(:sle, :workflow_engine_api_key)
+      end)
+
+      Bypass.expect_once(bypass, "POST", "/api/workflows/wf_123/execute", fn conn ->
+        conn
+        |> Plug.Conn.put_resp_content_type("application/json")
+        |> Plug.Conn.resp(200, Jason.encode!(%{}))
+      end)
+
+      assert {:ok, nil} = WorkflowEngine.execute_workflow("wf_123", %{amount: 1000})
     end
   end
 end

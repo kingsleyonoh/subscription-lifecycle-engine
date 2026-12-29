@@ -102,6 +102,8 @@ defmodule SLEWeb.MetricsController do
     end
   end
 
+  defp parse_period(_, default), do: default
+
   defp decimal_to_string(nil), do: "0.0000"
   defp decimal_to_string(%Decimal{} = d), do: Decimal.to_string(d)
 

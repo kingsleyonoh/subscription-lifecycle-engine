@@ -233,15 +233,27 @@ defmodule SLE.Subscriptions do
 
   defp maybe_filter_customer(query, opts) do
     case Keyword.get(opts, :customer_id) do
-      nil -> query
-      customer_id -> where(query, [s], s.customer_id == ^customer_id)
+      nil ->
+        query
+
+      customer_id ->
+        case Ecto.UUID.cast(customer_id) do
+          {:ok, uuid} -> where(query, [s], s.customer_id == ^uuid)
+          :error -> where(query, [s], false)
+        end
     end
   end
 
   defp maybe_filter_plan(query, opts) do
     case Keyword.get(opts, :plan_id) do
-      nil -> query
-      plan_id -> where(query, [s], s.plan_id == ^plan_id)
+      nil ->
+        query
+
+      plan_id ->
+        case Ecto.UUID.cast(plan_id) do
+          {:ok, uuid} -> where(query, [s], s.plan_id == ^uuid)
+          :error -> where(query, [s], false)
+        end
     end
   end
 

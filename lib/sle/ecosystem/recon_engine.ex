@@ -86,11 +86,14 @@ defmodule SLE.Ecosystem.ReconEngine do
   defp validate_url(url) when is_binary(url) do
     trimmed = url |> String.trim() |> String.trim_trailing("/")
 
-    if String.starts_with?(trimmed, ["http://", "https://"]) do
-      {:ok, trimmed}
-    else
-      Logger.warning("ReconEngine: missing or invalid URL configuration")
-      {:error, :missing_config}
+    case URI.parse(trimmed) do
+      %URI{scheme: scheme, host: host}
+      when scheme in ["http", "https"] and is_binary(host) and host != "" ->
+        {:ok, trimmed}
+
+      _ ->
+        Logger.warning("ReconEngine: missing or invalid URL configuration")
+        {:error, :missing_config}
     end
   end
 
